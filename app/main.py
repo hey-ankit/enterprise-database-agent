@@ -2,10 +2,12 @@
 import os
 import json
 import sqlite3
+import secrets
 
+from fastapi.security import APIKeyHeader
 from pathlib import Path
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Depends, HTTPException
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
@@ -17,6 +19,19 @@ from app.database import (
 )
 
 load_dotenv()
+
+APP_API_KEY = os.getenv("APP_API_KEY")
+
+if not APP_API_KEY:
+    raise RuntimeError(
+        "APP_API_KEY is not configured"
+    )
+
+api_key_header = APIKeyHeader(
+    name="X-API-Key",
+    scheme_name="APIKey",
+    auto_error=False
+)
 
 # Initialize sample database
 initialize_database()
@@ -121,6 +136,19 @@ def run_readonly_sql(sql: str) -> str:
             "error": f"SQL execution failed: {error}"
         })
 
+async def require_api_key(
+    api_key: str = Depends(api_key_header)
+):
+    if not api_key or not secrets.compare_digest(
+        api_key,
+        APP_API_KEY
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key"
+        )
+
+    return api_key
 
 
 # ----------------------------------
@@ -197,7 +225,10 @@ def health():
 # ----------------------------------
 
 @app.post("/ask")
-def ask_agent(request: AskRequest):
+def ask_agent(
+    request: AskRequest,
+    api_key: str = Depends(require_api_key)
+):
 
     if not request.question.strip():
         raise HTTPException(
