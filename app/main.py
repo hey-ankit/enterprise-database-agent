@@ -28,10 +28,13 @@ api_key_header = APIKeyHeader(
 # Initialize sample database
 initialize_database()
 
-
 app = FastAPI(
     title="Enterprise AI Database Agent",
-    description="Natural language database assistant",
+    description=(
+        "Natural language database assistant.\n\n"
+        "**Kindly reach out to me at ankitsaxena[dot]me[at]gmail[dot]com for getting APIKey(X-API-Key)"
+        " to authorise and execute below endpoints**"
+    ),
     version="2.0.0"
 )
 
