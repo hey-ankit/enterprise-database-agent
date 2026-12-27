@@ -71,7 +71,8 @@ def home():
     return {
         "application": "Enterprise AI Database Agent",
         "status": "running",
-        "version": "2.0.0"
+        "version": "2.0.0",
+        "swagger":"https://enterprise-database-agent.onrender.com/docs"
     }
 
 
