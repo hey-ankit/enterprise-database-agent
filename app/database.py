@@ -1,6 +1,8 @@
 
 import sqlite3
 from pathlib import Path
+import json
+import re
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "demo.db"
 
@@ -89,3 +91,80 @@ def get_database_schema():
     RELATIONSHIP:
     orders.customer_id = customers.customer_id
     """
+
+def run_readonly_sql(sql: str) -> str:
+    """
+    Execute a read-only SQL SELECT query against the sample database.
+    """
+
+    sql = sql.strip()
+
+    if not sql:
+        return json.dumps({"error": "Empty SQL query"})
+
+    if not re.match(r"^(SELECT|WITH)\b", sql, re.IGNORECASE):
+        return json.dumps({
+            "error": "Only SELECT queries are permitted"
+        })
+
+    connection = None
+
+    try:
+        connection = sqlite3.connect(
+            f"file:{DB_PATH.as_posix()}?mode=ro",
+            uri=True
+        )
+
+        connection.row_factory = sqlite3.Row
+
+        allowed_actions = {
+            sqlite3.SQLITE_SELECT,
+            sqlite3.SQLITE_READ,
+            sqlite3.SQLITE_FUNCTION,
+        }
+
+        if hasattr(sqlite3, "SQLITE_RECURSIVE"):
+            allowed_actions.add(sqlite3.SQLITE_RECURSIVE)
+
+        def authorize(action, arg1, arg2, database, trigger):
+            if action in allowed_actions:
+                return sqlite3.SQLITE_OK
+
+            return sqlite3.SQLITE_DENY
+
+        connection.set_authorizer(authorize)
+
+        cursor = connection.execute(sql)
+
+        columns = [
+            column[0] for column in cursor.description
+        ]
+
+        rows = cursor.fetchmany(101)
+
+        truncated = len(rows) > 100
+        rows = rows[:100]
+
+        result = {
+            "columns": columns,
+            "rows": [dict(row) for row in rows],
+            "row_count": len(rows),
+            "truncated": truncated
+        }
+
+        print("\n========== AGENT SQL TRACE ==========")
+        print("Generated SQL:", sql)
+        print("Columns:", columns)
+        print("Database results:", result)
+        print("====================================\n")
+
+        return json.dumps(result)
+
+    except sqlite3.Error as error:
+        return json.dumps({
+            "error": f"SQL execution failed: {error}"
+        })
+
+    finally:
+        if connection:
+            connection.close()
